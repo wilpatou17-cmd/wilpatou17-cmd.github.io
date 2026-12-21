@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Piano Rush</title>
+<meta name="claude:search" content="Piano Rush est un jeu de rythme où l’on touche des tuiles lumineuses qui défilent sur quatre colonnes. Chaque tuile joue une note de mélodies libres de droit : chants de Noël (Jingle Bells, Douce nuit) et classiques (Ode à la joie, Für Élise, Canon de Pachelbel). Ressemble à Piano Tiles, avec modes de vitesse, défi du jour, pièces et record.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap">
+<style>
+:root{--ink:#1d2b53;--paper:#fff4dd;--coral:#ff5d73;--lime:#c8f542;--bg:#14103a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#fff4dd;--paper:#1f1b52}}
+:root[data-theme="dark"]{--ink:#fff4dd;--paper:#1f1b52}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);font-family:"Baloo 2","Trebuchet MS",system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+#g{position:relative;width:100%;height:100%}
+canvas{display:block;position:absolute;inset:0}
+#ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px}
+#ov.off{display:none}
+.card{background:var(--paper);color:var(--ink);border-radius:28px;padding:16px 22px;max-width:340px;text-align:center;box-shadow:0 8px 0 rgba(0,0,0,.25)}
+.card h1{margin:0;font-size:40px;line-height:1;font-weight:800;color:var(--coral)}
+.card p{margin:8px 0 12px;font-size:16px;line-height:1.25;font-weight:600}
+.row{display:flex;gap:6px;justify-content:center;margin:0 0 10px;flex-wrap:wrap}
+.card .chip{display:inline-block;margin:0;font:700 15px "Baloo 2",system-ui,sans-serif;padding:2px 12px;border-radius:999px;border:2px solid var(--ink);background:transparent;color:var(--ink);box-shadow:none;cursor:pointer}
+.card .chip.on{background:var(--ink);color:var(--paper)}
+.card button{display:block;margin:0 auto;font:800 22px "Baloo 2",system-ui,sans-serif;background:var(--coral);color:#fff;border:0;border-radius:999px;padding:6px 30px;box-shadow:0 5px 0 #b8283f;cursor:pointer}
+.card button:active{transform:translateY(3px)}
+.card .lnk{background:none;color:var(--ink);box-shadow:none;font-size:14px;margin-top:8px;padding:2px 8px;text-decoration:underline}
+.card button.alt{background:var(--lime);color:#1d2b53;box-shadow:0 5px 0 #8aa81f;margin-top:12px;font-size:18px}
+.card button:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+.card button[hidden]{display:none}
+.card button:disabled{opacity:.5}
+</style>
+</head>
+<body>
+<div id="g"><canvas id="c"></canvas>
+<div id="ov"><div class="card"><h1 id="ot">Piano Rush</h1><p id="os"></p>
+<div id="opts"><div class="row"><button class="chip" data-m="noel">Noël</button><button class="chip" data-m="class">Classiques</button><button class="chip" data-m="mix">Mix</button></div>
+<div class="row"><button class="chip" data-s=".8">Cool</button><button class="chip" data-s="1">Normal</button><button class="chip" data-s="1.3">Turbo</button></div></div>
+<button id="ob">Jouer</button><button id="dl" class="alt">Défi du jour</button><button id="ct" class="alt" hidden>Continuer · voir une pub</button><button id="cc" class="alt" hidden>Continuer · 30 🪙</button><button id="sh" class="alt" hidden>Partager mon score</button><button id="pv" class="lnk" hidden>Confidentialité</button></div></div></div>
+<script src="ads.js"></script>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),box=document.getElementById('g'),N=4,DT=40;
+let w=0,h=0,dpr=1,TH=0;
+function fit(){const r=box.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);w=r.width;h=r.height;cv.width=w*dpr;cv.height=h*dpr;cv.style.width=w+'px';cv.style.height=h+'px';TH=h/4.2}
+addEventListener('resize',fit);fit();
+const SONGS=[
+['Jingle Bells','noel',[64,64,64,64,64,64,64,67,60,62,64,65,65,65,65,65,64,64,64,64,62,62,64,62,67]],
+['Douce nuit','noel',[67,69,67,64,67,69,67,64,74,74,71,72,72,67,69,69,72,71,69,67,69,67,64,69,69,72,71,69,67,69,67,64,74,74,77,74,71,72,76,72,67,64,67,65,62,60]],
+['We Wish You a Merry Christmas','noel',[67,72,72,74,72,71,69,69,69,74,74,76,74,72,71,67,67,76,76,77,76,74,72,69,67,67,69,74,71,72]],
+['Vive le vent (Jingle Bells)','noel',[64,64,64,64,64,64,64,67,60,62,64,65,65,65,65,65,64,64,64,64,62,62,64,62,67]],
+['Ode à la joie','class',[64,64,65,67,67,65,64,62,60,60,62,64,64,62,62,64,64,65,67,67,65,64,62,60,60,62,64,62,60,60]],
+['Frère Jacques','class',[60,62,64,60,60,62,64,60,64,65,67,64,65,67,67,69,67,65,64,60,67,69,67,65,64,60,60,55,60,60,55,60]],
+['Für Élise','class',[76,75,76,75,76,71,74,72,69,60,64,69,71,64,68,71,72,64,76,75,76,75,76,71,74,72,69]],
+['Ah ! vous dirai-je maman','class',[60,60,67,67,69,69,67,65,65,64,64,62,62,60,67,67,65,65,64,64,62,67,67,65,65,64,64,62,60,60,67,67,69,69,67,65,65,64,64,62,62,60]],
+['Au clair de la lune','class',[60,60,60,62,64,62,60,64,62,62,60,60,60,60,62,64,62,60,64,62,62,60,62,62,62,62,69,69,62,60,59,57,55,60,60,60,62,64,62,60,64,62,62,60]],
+['Canon de Pachelbel','class',[76,74,72,71,69,67,69,71,72,71,69,67,65,64,65,67]]];
+let rows=[],idx=0,score=0,best=0,coins=0,state='menu',song=0,note=0,parts=[],flash=null,T=0,last=performance.now(),cat='mix',SP=1,mode='free',used=false,toast='',toastT=-9,rnd=Math.random;
+try{best=+localStorage.getItem('pr_best')||0;coins=+localStorage.getItem('pr_c')||0}catch(e){}
+const sv=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const today=()=>new Date().toISOString().slice(0,10);
+/* audio */
+let AC;function ai(){if(!AC)try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}if(AC&&AC.state==='suspended')AC.resume()}
+function pn(m){if(!AC)return;const t=AC.currentTime,f=440*Math.pow(2,(m-69)/12),g=AC.createGain(),lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3200;
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.4,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+1.4);
+  [['triangle',1,1],['sine',2,.35],['sine',3,.12]].forEach(([ty,k,v])=>{const o=AC.createOscillator(),gg=AC.createGain();o.type=ty;o.frequency.value=f*k;gg.gain.value=v;o.connect(gg).connect(g);o.start(t);o.stop(t+1.5)});
+  g.connect(lp).connect(AC.destination)}
+function bad(){if(!AC)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='sawtooth';o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(40,t+.45);g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.5);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+.55)}
+function buzz(n){try{navigator.vibrate&&navigator.vibrate(n)}catch(e){}}
+/* game */
+const newRow=y=>({lane:rnd()*N|0,y,hit:false,a:0});
+function reset(daily){
+  mode=daily?'daily':'free';
+  if(daily){let sd=+today().replace(/-/g,'');rnd=()=>{sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}else rnd=Math.random;
+  const p=daily?SONGS:SONGS.filter(s=>cat==='mix'||s[1]===cat);
+  song=SONGS.indexOf(p[(rnd()*1e6|0)%p.length]);bgA=bgB=song;bgT=1;
+  rows=[];idx=0;score=0;note=0;parts=[];flash=null;used=false;
+  for(let i=0;i<8;i++)rows.push(newRow(h-2*TH-i*TH));
+  state='ready';
+}
+function tap(x,y){
+  if(state!=='ready'&&state!=='play')return;
+  const lane=Math.min(N-1,Math.max(0,x/(w/N)|0)),tg=rows[idx],lw=w/N,tw=lw*.8,th=TH*.8,ty=tg.y+(TH-th)/2,cx=tg.lane*lw+lw/2;
+  if(lane===tg.lane&&(y===undefined||(Math.abs(x-cx)<=tw/2+14&&y>=ty-16&&y<=ty+th+16))){
+    tg.hit=true;tg.a=1;idx++;score++;state='play';
+    const s=SONGS[song][2];pn(s[note]);note++;
+    if(note>=s.length){note=0;const p=mode==='daily'?SONGS:SONGS.filter(q=>cat==='mix'||q[1]===cat);song=SONGS.indexOf(p[(p.indexOf(SONGS[song])+1)%p.length]);bgA=bgB;bgB=song;bgT=0;toast='♪ '+SONGS[song][0];toastT=T}
+    parts.push({x:lane*w/N+w/(2*N),y:tg.y+TH/2,r:20,life:1});buzz(8);
+    if(mode==='daily'&&score===DT){let d=false;try{d=localStorage.getItem('pr_dd')===today()}catch(e){}if(!d){sv('pr_dd',today());coins+=50;sv('pr_c',coins);toast='Défi réussi ! +50 🪙';toastT=T}}
+  }else if(lane!==tg.lane)end(null,lane);
+}
+function end(tg,lane){
+  state='over';flash={lane:tg?tg.lane:lane,row:tg,t:T};bad();buzz([30,40,60]);
+  const rec=mode==='free'&&score>best;if(rec){best=score;sv('pr_best',best)}
+  coins+=score;sv('pr_c',coins);
+  const msg=mode==='daily'?'Défi du jour · '+score+' / '+DT:score+' tuile'+(score>1?'s':'')+(rec&&score>0?' · nouveau record !':' · record '+best)+' · +'+score+' 🪙';
+  setTimeout(()=>show('Raté !',msg,'Rejouer',()=>{PRAds.maybeInterstitial().then(()=>reset(mode==='daily'))},{share:1,cont:!used&&score>0}),600);
+}
+function cont(){used=true;const off=(h-2*TH)-rows[idx].y;for(const r of rows)r.y+=off;flash=null;state='ready'}
+cv.addEventListener('pointerdown',e=>{ai();const r=cv.getBoundingClientRect();tap(e.clientX-r.left,e.clientY-r.top)});
+addEventListener('keydown',e=>{const l={d:0,f:1,j:2,k:3,'1':0,'2':1,'3':2,'4':3}[e.key.toLowerCase()];if(l!==undefined){ai();tap(l*w/N+1)}});
+/* overlay */
+const $=id=>document.getElementById(id),ov=$('ov'),ot=$('ot'),os=$('os'),ob=$('ob'),sh=$('sh'),dl=$('dl'),ct=$('ct'),cc=$('cc'),opts=$('opts');
+let obFn=null;
+function show(t,s,b,fn,o){o=o||{};ot.textContent=t;os.textContent=s;ob.textContent=b;obFn=fn;ob.disabled=false;
+  sh.hidden=!(o.share&&navigator.share);ct.hidden=!o.cont;cc.hidden=!(o.cont&&coins>=30);opts.hidden=dl.hidden=!!o.cont;
+  ov.classList.remove('off');ob.focus({preventScroll:true})}
+ob.onclick=()=>{ai();ov.classList.add('off');obFn&&obFn()};
+dl.onclick=()=>{ai();ov.classList.add('off');reset(true)};
+ct.onclick=()=>{ct.disabled=true;os.textContent=PRAds.native?'Chargement de la pub…':'Pub (simulation) : reprise dans 3 secondes…';PRAds.rewarded().then(ok=>{ct.disabled=false;if(ok){ov.classList.add('off');cont()}else os.textContent='Pub indisponible pour le moment. Réessaie dans un instant.'})};
+$('pv').onclick=()=>PRAds.privacy();
+cc.onclick=()=>{coins-=30;sv('pr_c',coins);ov.classList.add('off');cont()};
+sh.onclick=()=>{try{navigator.share({title:'Piano Rush',text:'J’ai touché '+score+' tuiles dans Piano Rush ! Tu peux me battre ?',url:location.href}).catch(()=>{})}catch(e){}};
+document.querySelector('.card').addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c)return;if(c.dataset.m)cat=c.dataset.m;else SP=+c.dataset.s;chips()});
+function chips(){document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.m?c.dataset.m===cat:+c.dataset.s===SP))}chips();
+/* draw */
+function rr(x,y,a,b,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+a,y,x+a,y+b,r);ctx.arcTo(x+a,y+b,x,y+b,r);ctx.arcTo(x,y+b,x,y,r);ctx.arcTo(x,y,x+a,y,r);ctx.closePath()}
+const BGS=[['#0b2a5e','#2f8fd8','snow'],['#050a24','#1a2a6c','stars'],['#5a0f1f','#d4405a','snow'],['#0e4d3a','#34b878','snow'],['#3a1070','#ff7ab6','bokeh'],['#7a3b00','#ffb347','notes'],['#1b0f2e','#7a3a8a','notes'],['#0a4a6e','#47d7e0','bokeh'],['#0a0f2c','#3b3f8f','stars'],['#2a0e3d','#ff8a5c','bokeh']];
+let bgA=0,bgB=0,bgT=1;
+function fx(type,al){
+  ctx.save();ctx.fillStyle='#fff';
+  for(let i=0;i<36;i++){
+    const px=((i*137.5)%100)/100*w,sp=.5+(i%3)*.35;
+    if(type==='snow'){const y=(T*38*sp+i*53)%(h+20)-10;ctx.globalAlpha=al*.8;ctx.beginPath();ctx.arc(px+Math.sin(T+i)*14,y,1.5+i%3,0,6.283);ctx.fill()}
+    else if(type==='stars'){const y=((i*61)%100)/100*h;ctx.globalAlpha=al*(.4+.6*Math.abs(Math.sin(T*1.5+i)));ctx.beginPath();ctx.arc(px,y,1+i%3*.6,0,6.283);ctx.fill()}
+    else if(type==='bokeh'){const y=h-((T*14*sp+i*71)%(h+120))+40;ctx.globalAlpha=al*.09;ctx.beginPath();ctx.arc(px,y,22+i%4*14,0,6.283);ctx.fill()}
+    else{const y=h-((T*34*sp+i*67)%(h+40));ctx.globalAlpha=al*.35;ctx.font='24px serif';ctx.textAlign='center';ctx.fillText(i%2?'♪':'♫',px,y)}
+  }
+  ctx.restore()}
+function draw(dt){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  bgT=Math.min(1,bgT+dt/1.2);let g;
+  [[bgA,1],[bgB,bgT]].forEach(([i,al])=>{if(al<=0)return;const b=BGS[i];g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,b[0]);g.addColorStop(1,b[1]);ctx.globalAlpha=al;ctx.fillStyle=g;ctx.fillRect(0,0,w,h);fx(b[2],al)});
+  ctx.globalAlpha=1;ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(0,0,w,h);
+  const lw=w/N,hue=(score*5+200)%360;
+  ctx.strokeStyle='rgba(255,255,255,.08)';ctx.lineWidth=2;for(let i=1;i<N;i++){ctx.beginPath();ctx.moveTo(i*lw,0);ctx.lineTo(i*lw,h);ctx.stroke()}
+  if(flash&&T-flash.t<.5){ctx.fillStyle='rgba(255,51,85,'+.35*(1-(T-flash.t)/.5)+')';ctx.fillRect(flash.lane*lw,0,lw,h)}
+  for(const r of rows){
+    if(r.y>h||r.y<-TH)continue;const x=r.lane*lw,tw=lw*.8,th=TH*.8,tx=x+(lw-tw)/2,ty=r.y+(TH-th)/2;
+    if(r.hit){r.a=Math.max(0,r.a-dt*2.2);if(r.a>0){ctx.fillStyle='hsla('+hue+',90%,70%,'+.3*r.a+')';rr(tx,ty,tw,th,14);ctx.fill()}continue}
+    const bd=flash&&flash.row===r;
+    ctx.save();ctx.shadowColor=bd?'#ff3355':'hsl('+hue+',100%,60%)';ctx.shadowBlur=bd?30:20;
+    g=ctx.createLinearGradient(0,ty,0,ty+th);
+    if(bd){g.addColorStop(0,'#ff6b85');g.addColorStop(1,'#d90f3a')}else{g.addColorStop(0,'hsl('+hue+',95%,68%)');g.addColorStop(1,'hsl('+((hue+45)%360)+',90%,52%)')}
+    ctx.fillStyle=g;rr(tx,ty,tw,th,14);ctx.fill();ctx.restore();
+    ctx.fillStyle='rgba(255,255,255,.35)';rr(tx+8,ty+7,tw-16,6,3);ctx.fill();
+  }
+  for(const p of parts){p.r+=dt*220;p.life-=dt*2.2;if(p.life>0){ctx.strokeStyle='rgba(255,255,255,'+p.life*.8+')';ctx.lineWidth=4;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.283);ctx.stroke()}}
+  parts=parts.filter(p=>p.life>0);
+  const F='"Baloo 2","Trebuchet MS",system-ui,sans-serif';
+  ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillStyle='rgba(255,255,255,.92)';ctx.font='800 72px '+F;ctx.fillText(score,w/2,64);
+  ctx.font='600 15px '+F;ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillText('♪ '+SONGS[song][0],w/2,112);
+  ctx.font='700 17px '+F;ctx.textAlign='left';ctx.fillText('🪙 '+coins,14,28);ctx.textAlign='right';ctx.fillText(mode==='daily'?'Défi '+score+'/'+DT:'Record '+best,w-14,28);
+  if(state==='ready'&&rows[idx]){const r=rows[idx];ctx.textAlign='center';ctx.font='800 18px '+F;ctx.fillStyle='#1d2b53';ctx.fillText('Touche',r.lane*lw+lw/2,r.y+TH/2)}
+  if(T-toastT<2.2){ctx.textAlign='center';ctx.font='800 26px '+F;ctx.lineWidth=6;ctx.strokeStyle='#1d2b53';ctx.strokeText(toast,w/2,h/2);ctx.fillStyle='#c8f542';ctx.fillText(toast,w/2,h/2)}
+}
+function loop(t){
+  const dt=Math.min(.033,(t-last)/1000);last=t;T+=dt;
+  if(state==='play'){const v=TH*(mode==='daily'?1:SP)*Math.min(1.5+score*.02,5);for(const r of rows)r.y+=v*dt;if(rows[idx].y>h)end(rows[idx])}
+  while(rows[rows.length-1].y>-TH)rows.push(newRow(rows[rows.length-1].y-TH));
+  if(idx>0&&rows[0].y>h+TH){rows.shift();idx--}
+  draw(dt);requestAnimationFrame(loop);
+}
+PRAds.init();if(PRAds.native)$('pv').hidden=false;
+reset();state='menu';
+show('Piano Rush','Touche les tuiles lumineuses de bas en haut. Chaque tuile joue une note de la mélodie. Ne touche jamais une case vide.','Jouer',()=>reset());
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
