@@ -54,7 +54,6 @@ window.addEventListener('load', function () {
     var a = ADS[t], k = a[0], w = a[1], h = a[2];
     var f = document.createElement('iframe');
     f.width = w; f.height = h; f.scrolling = 'no'; f.title = 'Publicité';
-    f.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
     f.style.cssText = 'border:0;display:block;margin:12px auto 0;max-width:100%';
     f.srcdoc = '<body style="margin:0"><scr' + 'ipt>atOptions={"key":"' + k + '","format":"iframe","height":' + h + ',"width":' + w + ',"params":{}};</scr' + 'ipt><scr' + 'ipt src="https://bauval.org/22/' + k + '"></scr' + 'ipt></body>';
     box.appendChild(f);
